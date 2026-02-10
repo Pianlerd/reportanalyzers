@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini AI Report Analyzer (Excel-Based)</title>
+    
+    <!-- Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f6;
+        }
+        
+        textarea {
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 0.875rem;
+        }
+        
+        .copy-btn {
+            transition: all 0.2s ease;
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        }
+        
+        .copy-btn:active {
+            transform: scale(0.95);
+        }
+        
+        #ai-status-container {
+            background-color: #1a202c;
+            color: #e2e8f0;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 0.875rem;
+            margin-top: 1.5rem;
+            border: 1px solid #4a5568;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+        }
+        
+        .status-line {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .loader {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        #message-box {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        
+        #message-box.active {
+            display: flex;
+        }
+        
+        .message-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            max-width: 400px;
+            width: 90%;
+        }
+        
+        .file-preview {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            padding: 0.5rem;
+            margin-top: 0.5rem;
+            font-family: 'Consolas', monospace;
+            font-size: 0.75rem;
+            background-color: #f9fafb;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-6">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 md:p-10 mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-center text-teal-700 mb-4">
+                Gemini AI Report Analyzer (Excel-Based)
+            </h1>
+            <p class="text-center text-gray-600 text-lg mb-2">
+                เครื่องมือวิเคราะห์ข้อมูลจากไฟล์ Excel และสร้างรายงานฉบับสมบูรณ์
+            </p>
+            <p class="text-center text-gray-500 text-sm">
+                รองรับหลายไฟล์: Excel, CSV, TSV, JSON, SQL, TXT, XML, YAML
+            </p>
+        </div>
+
+        <!-- Message Box Modal -->
+        <div id="message-box">
+            <div class="message-content">
+                <p id="message-text" class="text-gray-700 font-medium mb-6 text-center"></p>
+                <button onclick="closeMessage()" 
+                        class="w-full bg-red-600 text-white py-3 rounded-lg font-semibold hover:bg-red-700 transition-colors">
+                    ตกลง
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 md:p-10">
+            <!-- Step 1: API Key -->
+            <div class="mb-8">
+                <label class="block text-lg font-semibold text-gray-800 mb-3">
+                    1. ป้อน Gemini API Key
+                </label>
+                <input type="password" 
+                       id="api-key-input" 
+                       placeholder="วางคีย์หลัก AI_... ของคุณที่นี่"
+                       class="w-full p-4 border-2 border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-base">
+                <p class="text-sm text-gray-500 mt-2">
+                    รับคีย์ได้ที่: 
+                    <a href="https://aistudio.google.com" 
+                       target="_blank" 
+                       class="text-blue-600 hover:text-blue-800 underline font-medium">
+                        Google AI Studio
+                    </a>
+                </p>
+            </div>
+
+            <!-- Step 2: Excel File -->
+            <div class="mb-8">
+                <label class="block text-lg font-semibold text-gray-800 mb-3">
+                    2. อัปโหลดไฟล์ Excel (.xlsx) - แบบเก่า
+                </label>
+                <input type="file" 
+                       id="excel-file-input" 
+                       accept=".xlsx, .xls"
+                       class="w-full p-4 border-2 border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-base">
+                <p class="text-sm text-gray-500 mt-2">
+                    อัปโหลดไฟล์ Excel เดียว (เลือกได้ถ้าไม่อัปโหลดหลายไฟล์ด้านล่าง)
+                </p>
+            </div>
+
+            <!-- Step 2B: Multiple Files -->
+            <div class="mb-8">
+                <label class="block text-lg font-semibold text-gray-800 mb-3">
+                    2B. อัปโหลดหลายไฟล์ (แนะนำ)
+                </label>
+                <div class="border-2 border-gray-300 rounded-xl p-4 bg-gray-50">
+                    <input type="file" 
+                           id="multi-file-input" 
+                           multiple
+                           accept=".xlsx,.xls,.csv,.tsv,.txt,.json,.sql,.xml,.yaml,.yml,.md,text/*"
+                           class="w-full p-3 border border-dashed border-gray-400 rounded-lg bg-white"
+                           style="display: none;">
+                    
+                    <div id="file-drop-zone" 
+                         class="border-2 border-dashed border-gray-400 rounded-lg p-8 text-center cursor-pointer hover:bg-blue-50 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto text-gray-400 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <p class="text-gray-600 font-medium mb-1">ลากไฟล์มาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์ (เพิ่มได้หลายไฟล์)</p>
+                        <p class="text-gray-500 text-sm">
+                            รองรับ: Excel, CSV, TSV, TXT, JSON, SQL, XML, YAML (โยนไฟล์พร้อมกัน 10+ ไฟล์ได้)
+                        </p>
+                        <p class="text-gray-500 text-sm mt-2">
+                            ⚠️ หากใช้ทั้ง 2 และ 2B ระบบจะอ่านเฉพาะไฟล์จาก 2B เท่านั้น
+                        </p>
+                    </div>
+                    
+                    <div id="file-list" class="mt-4 space-y-2 max-h-60 overflow-y-auto hidden">
+                        <!-- ไฟล์ที่เลือกจะแสดงที่นี่ -->
+                    </div>
+                    
+                    <!-- File Preview (แสดงสรุปจำนวนไฟล์) -->
+                    <div id="file-preview" class="hidden mt-4">
+                        <div id="preview-content" class="text-sm text-gray-600">
+                            <!-- จำนวนไฟล์จะแสดงที่นี่ -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 3: Analysis Context -->
+            <div class="mb-8">
+                <label class="block text-lg font-semibold text-gray-800 mb-3">
+                    3. ระบุบริบทการวิเคราะห์
+                </label>
+                <textarea id="analysis-context" 
+                          rows="6"
+                          placeholder="ตัวอย่าง:
+- ต้องการวิเคราะห์ข้อมูลยอดขายผลิตภัณฑ์
+- ต้องการดูแนวโน้มการตลาดประจำปี
+- ต้องการวิเคราะห์ประสิทธิภาพทีมขาย
+- ต้องการสร้างแดชบอร์ดสำหรับผู้บริหาร"
+                          class="w-full p-4 border-2 border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-base resize-y"></textarea>
+            </div>
+
+            <!-- Analyze Button -->
+            <button id="analyze-btn" 
+                    class="w-full bg-teal-600 hover:bg-teal-700 text-white py-4 px-6 rounded-xl font-bold text-lg transition-all duration-300 active:scale-95 shadow-lg mb-8 flex items-center justify-center gap-3">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                เริ่มวิเคราะห์และสร้างรายงาน
+            </button>
+
+            <!-- Progress Section -->
+            <div id="progress-section" class="hidden mb-8">
+                <div class="flex justify-between items-center mb-2">
+                    <span id="progress-text" class="font-semibold text-teal-700">
+                        0% | กำลังเริ่มวิเคราะห์
+                    </span>
+                    <span id="time-text" class="text-gray-500">
+                        เวลาที่ใช้: 0.00 นาที
+                    </span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-3">
+                    <div id="progress-bar" class="bg-teal-600 h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- AI Status Log -->
+            <div id="ai-status-container">
+                <div id="ai-log"></div>
+            </div>
+
+            <!-- Download Tools -->
+            <div id="download-section" class="hidden mt-10 pt-8 border-t border-gray-300">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">
+                    รายงานวิเคราะห์ฉบับสมบูรณ์
+                </h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Original Report -->
+                    <div class="bg-red-50 border-2 border-red-200 rounded-xl p-5">
+                        <div class="flex items-center gap-2 mb-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-red-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            <h3 class="font-bold text-red-800 text-lg">
+                                รายงานฉบับดั้งเดิม
+                            </h3>
+                        </div>
+                        
+                        <button id="download-original-btn" 
+                                class="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-semibold transition-colors shadow-md mb-3">
+                            ดาวน์โหลดรายงาน (.doc)
+                        </button>
+                        
+                        <button id="copy-original-btn" 
+                                class="w-full bg-red-500 hover:bg-red-600 text-white py-3 rounded-lg font-semibold transition-colors shadow-md mb-3">
+                            คัดลอกรายงาน
+                        </button>
+                        
+                        <p class="text-sm text-red-700">
+                            รายงานวิเคราะห์เชิงลึกตามโครงสร้าง BA & FS พร้อมโค้ด DAX และ Power Query
+                        </p>
+                    </div>
+
+                    <!-- Enhanced Report -->
+                    <div class="bg-green-50 border-2 border-green-200 rounded-xl p-5">
+                        <div class="flex items-center gap-2 mb-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-green-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                            <h3 class="font-bold text-green-800 text-lg">
+                                ปรับปรุงรายงานให้เข้าใจง่าย
+                            </h3>
+                        </div>
+                        
+                        <button id="enhance-report-btn" 
+                                class="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-semibold transition-colors shadow-md mb-3">
+                            ปรับปรุงภาษาและรูปแบบ
+                        </button>
+                        
+                        <button id="download-enhanced-btn" 
+                                class="w-full bg-green-700 hover:bg-green-800 text-white py-3 rounded-lg font-semibold transition-colors shadow-md mb-3 hidden">
+                            ดาวน์โหลดฉบับปรับปรุง (.doc)
+                        </button>
+                        
+                        <button id="copy-enhanced-btn" 
+                                class="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-semibold transition-colors shadow-md mb-3 hidden">
+                            คัดลอกฉบับปรับปรุง
+                        </button>
+                        
+                        <p class="text-sm text-green-700">
+                            ปรับปรุงภาษาให้เข้าใจง่าย มีขั้นตอนชัดเจน จัดรูปแบบสวยงาม
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Container -->
+            <div id="results-container" class="mt-10 space-y-6">
+                <!-- Reports will appear here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ======================
+        // VARIABLES & CONSTANTS
+        // ======================
+        let CURRENT_API_KEY = '';
+        let EXCEL_DATA = null;
+        let CURRENT_REPORT = '';
+        let ENHANCED_REPORT = '';
+        let ANALYSIS_START_TIME = null;
+        let MULTI_FILE_DATA = {};
+
+        const API_URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=";
+
+        // System Prompts
+        const SYSTEM_PROMPT_REPORT_GENERATOR = `คุณคือ "Business Analyst & Financial Strategy Expert" ที่จะสร้างรายงานวิเคราะห์ธุรกิจฉบับสมบูรณ์จากข้อมูล Excel
+
+## 📊 โครงสร้างรายงานที่ต้องมี:
+1. **Executive Summary** - สรุปภาพรวม
+2. **Data Analysis** - การวิเคราะห์ข้อมูล
+3. **Power BI Dashboard Design** - การออกแบบแดชบอร์ด
+4. **DAX Formulas** - สูตรคำนวณ
+5. **Power Query Transformations** - การแปลงข้อมูล
+6. **Recommendations** - ข้อเสนอแนะ
+
+## 🎯 ข้อกำหนด:
+- ใช้ภาษาไทยเชิงธุรกิจ
+- ระบุโค้ด DAX และ M Code ที่ใช้งานได้จริง
+- อธิบายขั้นตอนการสร้าง Dashboard
+- ระบุ Best Practices`;
+
+        const SYSTEM_PROMPT_ENHANCED_REPORTER = `คุณคือ "Power BI Automation Expert"
+ภารกิจ: แปลงรายงานเทคนิคเป็นคู่มือติดตั้งแบบอัตโนมัติ ที่ผู้ใช้แค่คัดลอกและวางโค้ด
+
+## 🎯 เป้าหมายใหม่:
+1. **ลดขั้นตอนการทำงาน** - ผู้ใช้ไม่ต้องทำอะไรเอง ยกเว้นคัดลอกโค้ด
+2. **Auto-Apply** - ทุกโค้ดพร้อมใช้งานทันทีที่วาง
+3. **Zero Configuration** - ไม่ต้องตั้งค่าอะไรเพิ่มเติม
+4. **Keep Original Data** - ผลลัพธ์ข้อมูลเหมือนเดิมทุกประการ
+
+## ⚡ โครงสร้างใหม่ (รวดเร็วทันใจ):
+
+### 📦 **ส่วนที่ 1: INSTALLATION PACKAGE**
+**คำแนะนำทั้งหมดใน 1 หน้า:**
+"คัดลอกโค้ดด้านล่างทั้งหมด → ไปที่ Power Query Editor → วางในตารางที่ระบุ → กด Apply → จบ"
+
+### 🔧 **ส่วนที่ 2: READY-TO-USE CODE BLOCKS**
+แต่ละตารางจะมีโค้ดสำเร็จรูปแบบนี้:
+
+**ตาราง: [ชื่อตาราง]**
+📍 **ตำแหน่ง:** [ตารางที่ต้องแก้ไข]
+⚡ **Action:** คัดลอกโค้ดด้านล่าง → วางแทนโค้ดเดิม → Apply
+
+\`\`\`m
+// COMPLETE M CODE - READY TO USE
+let
+    // โค้ดทั้งหมดอยู่ที่นี่
+    // ไม่ต้องแก้ไขอะไรเพิ่ม
+    FinalData = ...
+in
+    FinalData
+\`\`\`
+
+✅ **ตรวจสอบอัตโนมัติ:** [เงื่อนไขตรวจสอบอัตโนมัติ]
+`;
+
+        const SYSTEM_PROMPT_ITERATIVE_ENRICHER = `คุณคือ Business Analyst ช่วยเสริมเนื้อหารายงาน
+ภารกิจ: ตรวจสอบรายงานปัจจุบันและเพิ่มเนื้อหาที่ขาดหายไป
+
+## 📋 กฎการเสริมเนื้อหา:
+1. หากรายงานครบถ้วนแล้ว → ตอบกลับ "NO_NEW_CONTENT_ADDED"
+2. หากขาดส่วนใด → เพิ่มเนื้อหานั้นให้ครบ
+3. รักษาโครงสร้างเดิมทั้งหมด
+
+## 🔍 ส่วนที่ต้องตรวจสอบ:
+1. Executive Summary - สรุปภาพรวมชัดเจน
+2. Data Analysis - วิเคราะห์ข้อมูลเชิงลึก
+3. Power BI Dashboard - ออกแบบแดชบอร์ดครบ
+4. DAX Formulas - สูตรคำนวณพร้อมใช้งาน
+5. Power Query - โค้ด M Code สมบูรณ์
+6. Recommendations - ข้อเสนอแนะเชิงปฏิบัติ
+
+## 🎯 เกณฑ์การตอบกลับ:
+- เพิ่มเฉพาะส่วนที่ขาดเท่านั้น
+- รักษาภาษาไทยธุรกิจ
+- ไม่ต้องเขียนซ้ำส่วนที่มีอยู่แล้ว`;
+
+        // ======================
+        // DOM ELEMENTS
+        // ======================
+        const elements = {
+            // Inputs
+            apiKeyInput: document.getElementById('api-key-input'),
+            excelFileInput: document.getElementById('excel-file-input'),
+            multiFileInput: document.getElementById('multi-file-input'),
+            fileDropZone: document.getElementById('file-drop-zone'),
+            fileList: document.getElementById('file-list'),
+            analysisContext: document.getElementById('analysis-context'),
+            
+            // Preview
+            filePreview: document.getElementById('file-preview'),
+            previewContent: document.getElementById('preview-content'),
+            
+            // Buttons
+            analyzeBtn: document.getElementById('analyze-btn'),
+            downloadOriginalBtn: document.getElementById('download-original-btn'),
+            copyOriginalBtn: document.getElementById('copy-original-btn'),
+            enhanceReportBtn: document.getElementById('enhance-report-btn'),
+            downloadEnhancedBtn: document.getElementById('download-enhanced-btn'),
+            copyEnhancedBtn: document.getElementById('copy-enhanced-btn'),
+            
+            // Containers
+            progressSection: document.getElementById('progress-section'),
+            progressBar: document.getElementById('progress-bar'),
+            progressText: document.getElementById('progress-text'),
+            timeText: document.getElementById('time-text'),
+            aiStatusContainer: document.getElementById('ai-status-container'),
+            aiLog: document.getElementById('ai-log'),
+            downloadSection: document.getElementById('download-section'),
+            resultsContainer: document.getElementById('results-container'),
+            
+            // Modal
+            messageBox: document.getElementById('message-box'),
+            messageText: document.getElementById('message-text')
+        };
+
+        // ======================
+        // UTILITY FUNCTIONS
+        // ======================
+        function showMessage(text) {
+            elements.messageText.textContent = text;
+            elements.messageBox.classList.add('active');
+        }
+
+        function closeMessage() {
+            elements.messageBox.classList.remove('active');
+        }
+
+        function updateProgress(percent, text) {
+            elements.progressBar.style.width = `${percent}%`;
+            elements.progressText.textContent = `${percent}% | ${text}`;
+            
+            if (ANALYSIS_START_TIME) {
+                const elapsed = (Date.now() - ANALYSIS_START_TIME) / 60000;
+                elements.timeText.textContent = `เวลาที่ใช้: ${elapsed.toFixed(2)} นาที`;
+            }
+        }
+
+        function logAIStatus(message, loading = false) {
+            const line = document.createElement('div');
+            line.className = 'status-line';
+            
+            if (loading) {
+                line.innerHTML = `<div class="loader"></div><span>${message}</span>`;
+            } else {
+                line.innerHTML = `<span>[${new Date().toLocaleTimeString('th-TH')}] ${message}</span>`;
+            }
+            
+            elements.aiLog.appendChild(line);
+            elements.aiLog.scrollTop = elements.aiLog.scrollHeight;
+        }
+
+        function showElement(element) {
+            element.classList.remove('hidden');
+        }
+
+        function hideElement(element) {
+            element.classList.add('hidden');
+        }
+
+        // ======================
+        // EXCEL FUNCTIONS
+        // ======================
+        async function readExcelFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                
+                reader.onload = function(e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const result = {};
+                        
+                        workbook.SheetNames.forEach(sheetName => {
+                            const worksheet = workbook.Sheets[sheetName];
+                            const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                            result[sheetName] = jsonData;
+                        });
+                        
+                        resolve(result);
+                    } catch (error) {
+                        reject(error);
+                    }
+                };
+                
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // ======================
+        // MULTI-FILE SUPPORT
+        // ======================
+        function getFileType(filename) {
+            const extension = filename.split('.').pop().toLowerCase();
+            
+            const fileTypes = {
+                'xlsx': 'excel', 'xls': 'excel', 'xlsm': 'excel', 'xlsb': 'excel',
+                'csv': 'csv', 'tsv': 'tsv', 'txt': 'text', 'tab': 'tab',
+                'json': 'json', 'sql': 'sql', 'xml': 'xml', 'yaml': 'yaml', 'yml': 'yaml'
+            };
+            
+            return fileTypes[extension] || 'text';
+        }
+        
+        async function readDelimitedFile(file, delimiter = 'auto') {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const content = e.target.result;
+                        const lines = content.split('\n');
+                        const data = [];
+                        for (let i = 0; i < lines.length; i++) {
+                            const line = lines[i].trim();
+                            if (line) {
+                                let row;
+                                if (delimiter === 'auto') {
+                                    if (line.includes('\t')) row = line.split('\t');
+                                    else if (line.includes('|')) row = line.split('|');
+                                    else if (line.includes(';')) row = line.split(';');
+                                    else if (line.includes(',')) row = line.split(',');
+                                    else row = line.split(/\s+/);
+                                } else {
+                                    row = line.split(delimiter);
+                                }
+                                data.push(row);
+                            }
+                        }
+                        resolve({ [file.name]: data });
+                    } catch (error) { reject(error); }
+                };
+                reader.onerror = reject;
+                reader.readAsText(file);
+            });
+        }
+        
+        async function readJSONFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const content = JSON.parse(e.target.result);
+                        let data = [];
+                        if (Array.isArray(content)) {
+                            if (content.length > 0 && typeof content[0] === 'object') {
+                                const headers = Object.keys(content[0]);
+                                data.push(headers);
+                                content.forEach(item => {
+                                    data.push(headers.map(h => typeof item[h] === 'object' ? JSON.stringify(item[h]) : String(item[h])));
+                                });
+                            } else {
+                                data = content.map(item => [String(item)]);
+                            }
+                        } else if (typeof content === 'object') {
+                            const headers = Object.keys(content);
+                            data.push(headers);
+                            data.push(headers.map(h => typeof content[h] === 'object' ? JSON.stringify(content[h]) : String(content[h])));
+                        }
+                        resolve({ [file.name]: data });
+                    } catch (error) { reject(error); }
+                };
+                reader.onerror = reject;
+                reader.readAsText(file);
+            });
+        }
+        
+        async function readSQLFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const content = e.target.result;
+                        const data = [['SQL Content'], [content.substring(0, 2000)]];
+                        resolve({ [file.name]: data });
+                    } catch (error) { reject(error); }
+                };
+                reader.onerror = reject;
+                reader.readAsText(file);
+            });
+        }
+        
+        async function readTextFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const content = e.target.result;
+                        const data = [['File Content'], [content.substring(0, 1000)]];
+                        resolve({ [file.name]: data });
+                    } catch (error) { reject(error); }
+                };
+                reader.onerror = reject;
+                reader.readAsText(file);
+            });
+        }
+        
+        async function readMultipleFiles(files) {
+            MULTI_FILE_DATA = {};
+            
+            for (const file of files) {
+                const fileType = getFileType(file.name);
+                let fileData = {};
+                
+                try {
+                    logAIStatus(`กำลังอ่านไฟล์: ${file.name} (${fileType})...`, true);
+                    
+                    switch(fileType) {
+                        case 'excel': fileData = await readExcelFile(file); break;
+                        case 'csv': fileData = await readDelimitedFile(file, ','); break;
+                        case 'tsv': fileData = await readDelimitedFile(file, '\t'); break;
+                        case 'json': fileData = await readJSONFile(file); break;
+                        case 'sql': fileData = await readSQLFile(file); break;
+                        default: fileData = await readTextFile(file); break;
+                    }
+                    
+                    for (const [key, value] of Object.entries(fileData)) {
+                        MULTI_FILE_DATA[key] = value;
+                    }
+                    
+                    logAIStatus(`อ่านไฟล์ ${file.name} สำเร็จ`);
+                    
+                } catch (error) {
+                    logAIStatus(`ข้อผิดพลาดในการอ่านไฟล์ ${file.name}: ${error.message}`);
+                    MULTI_FILE_DATA[file.name] = [['Error'], [`ไม่สามารถอ่านไฟล์ ${file.name} ได้`]];
+                }
+            }
+            return MULTI_FILE_DATA;
+        }
+        
+        function multiFileDataToText(multiFileData) {
+            let text = '📁 ข้อมูลจากหลายไฟล์ที่รวมแล้ว:\n\n';
+            let totalRows = 0;
+            let totalFiles = 0;
+            
+            for (const [fileName, fileData] of Object.entries(multiFileData)) {
+                totalFiles++;
+                text += `📄 ไฟล์: ${fileName}\n`;
+                text += `📊 ขนาด: ${fileData.length} แถว\n`;
+                text += '─'.repeat(50) + '\n';
+                
+                if (fileData.length > 0) {
+                    if (fileData[0].length > 0) text += '📋 หัวข้อ: ' + fileData[0].join(' | ') + '\n';
+                    
+                    const sampleRows = Math.min(10, fileData.length - 1);
+                    for (let i = 1; i <= sampleRows; i++) {
+                        if (fileData[i]) text += `แถว ${i}: ${fileData[i].join(' | ')}\n`;
+                    }
+                    if (fileData.length > 11) text += `... และอีก ${fileData.length - 11} แถว\n`;
+                    totalRows += fileData.length;
+                } else {
+                    text += '⚠️ ไม่มีข้อมูล\n';
+                }
+                text += '\n' + '═'.repeat(60) + '\n\n';
+            }
+            return text;
+        }
+
+        function excelDataToText(excelData) {
+            let text = '';
+            for (const [sheetName, sheetData] of Object.entries(excelData)) {
+                text += `\n=== Sheet: ${sheetName} ===\n`;
+                if (sheetData.length > 0) {
+                    const headers = sheetData[0];
+                    text += 'Headers: ' + headers.join(' | ') + '\n';
+                    const dataRows = sheetData.slice(1, Math.min(11, sheetData.length));
+                    dataRows.forEach((row, index) => {
+                        text += `Row ${index + 1}: ${row.join(' | ')}\n`;
+                    });
+                    if (sheetData.length > 11) text += `... และอีก ${sheetData.length - 11} แถว\n`;
+                } else {
+                    text += 'ไม่มีข้อมูล\n';
+                }
+            }
+            return text;
+        }
+
+        // ======================
+        // API FUNCTIONS
+        // ======================
+        async function callGeminiAPI(apiKey, userQuery, systemPrompt) {
+            const API_URL = API_URL_TEMPLATE + apiKey;
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: userQuery }] }],
+                        system_instruction: { parts: [{ text: systemPrompt }] }
+                    })
+                });
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(`API Error ${response.status}: ${error.error?.message || 'Unknown error'}`);
+                }
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    return candidate.content.parts[0].text;
+                } else {
+                    throw new Error('Invalid API response');
+                }
+            } catch (error) {
+                console.error('API Error:', error);
+                throw error;
+            }
+        }
+
+        async function generateIterativeReport(apiKey, excelDataText, analysisContext) {
+            let currentReport = "";
+            let noAddCount = 0;
+            let iteration = 1;
+            
+            logAIStatus('เริ่มกระบวนการวนซ้ำการเสริมเนื้อหา...', true);
+            
+            while (noAddCount < 3 && iteration <= 5) {
+                logAIStatus(`รอบที่ ${iteration} - ตรวจสอบและเสริมเนื้อหา...`, true);
+                const query = `
+บริบทการวิเคราะห์: ${analysisContext}
+--- ข้อมูลจาก Excel ---
+${excelDataText}
+--- รายงานปัจจุบัน ---
+${currentReport || 'FIRST_DRAFT'}
+                `;
+                const systemPrompt = iteration === 1 ? SYSTEM_PROMPT_REPORT_GENERATOR : SYSTEM_PROMPT_ITERATIVE_ENRICHER;
+                
+                try {
+                    const response = await callGeminiAPI(apiKey, query, systemPrompt);
+                    if (response.trim() === "NO_NEW_CONTENT_ADDED") {
+                        noAddCount++;
+                        logAIStatus(`รอบที่ ${iteration}: ไม่พบเนื้อหาใหม่ (${noAddCount}/3)`);
+                    } else {
+                        currentReport = response;
+                        noAddCount = 0;
+                        logAIStatus(`รอบที่ ${iteration}: เพิ่มเนื้อหาใหม่สำเร็จ!`);
+                    }
+                    iteration++;
+                } catch (error) {
+                    logAIStatus(`ข้อผิดพลาดในรอบที่ ${iteration}: ${error.message}`);
+                    break;
+                }
+            }
+            return currentReport;
+        }
+
+        async function enhanceReport(apiKey, originalReport) {
+            logAIStatus('กำลังปรับปรุงรายงาน...', true);
+            const query = `
+# รายงานต้นฉบับ
+${originalReport}
+            `;
+            try {
+                const enhanced = await callGeminiAPI(apiKey, query, SYSTEM_PROMPT_ENHANCED_REPORTER);
+                return enhanced;
+            } catch (error) { throw error; }
+        }
+
+        // ======================
+        // DISPLAY FUNCTIONS
+        // ======================
+        function displayReport(content, isEnhanced = false) {
+            const existingReport = document.getElementById('report-display');
+            if (existingReport) existingReport.remove();
+            
+            const reportId = isEnhanced ? 'enhanced-report' : 'original-report';
+            const reportHTML = `
+                <div id="report-display" class="bg-white border-2 ${isEnhanced ? 'border-green-300' : 'border-red-300'} rounded-xl p-5 shadow-lg">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-xl font-bold ${isEnhanced ? 'text-green-800' : 'text-red-800'}">
+                            ${isEnhanced ? '📖 รายงานฉบับปรับปรุง' : '📊 รายงานวิเคราะห์ฉบับสมบูรณ์'}
+                        </h3>
+                        <span class="text-sm ${isEnhanced ? 'text-green-600' : 'text-red-600'}">
+                            ${new Date().toLocaleString('th-TH')}
+                        </span>
+                    </div>
+                    <div class="relative">
+                        <textarea id="${reportId}-textarea" rows="20" class="w-full p-4 border ${isEnhanced ? 'border-green-200' : 'border-red-200'} rounded-lg bg-gray-50 text-gray-800 font-mono text-sm resize-y" readonly>${content.trim()}</textarea>
+                        <button id="${reportId}-copy-btn" class="copy-btn ${isEnhanced ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'} text-white">คัดลอก</button>
+                    </div>
+                </div>
+            `;
+            elements.resultsContainer.insertAdjacentHTML('afterbegin', reportHTML);
+            
+            document.getElementById(`${reportId}-copy-btn`).addEventListener('click', function() {
+                const textarea = document.getElementById(`${reportId}-textarea`);
+                textarea.select();
+                document.execCommand('copy');
+                this.textContent = 'คัดลอกแล้ว!';
+                setTimeout(() => { this.textContent = 'คัดลอก'; }, 2000);
+            });
+        }
+
+        // ======================
+        // MULTI-FILE HANDLERS (FIXED)
+        // ======================
+        
+        // Helper to add files properly without replacement
+        function handleFiles(newFiles) {
+            const dt = new DataTransfer();
+            
+            // Add existing files first
+            if (elements.multiFileInput.files) {
+                Array.from(elements.multiFileInput.files).forEach(file => dt.items.add(file));
+            }
+            
+            // Add new files
+            Array.from(newFiles).forEach(file => {
+                // Optional: Check for duplicates based on name and size if needed
+                // But generally standard behavior accepts duplicates or handles them
+                dt.items.add(file);
+            });
+            
+            elements.multiFileInput.files = dt.files;
+            updateFileList(); // Call update without passing files, read from input
+        }
+
+        function updateFileList() {
+            const files = elements.multiFileInput.files;
+            elements.fileList.innerHTML = '';
+            
+            if (files.length > 0) {
+                showElement(elements.fileList);
+                showElement(elements.filePreview);
+                
+                // Update file list UI ONLY (No heavy reading here to prevent freezing)
+                Array.from(files).forEach((file, index) => {
+                    const fileType = getFileType(file.name);
+                    const fileSize = (file.size / 1024).toFixed(2);
+                    
+                    const fileItem = document.createElement('div');
+                    fileItem.className = 'flex items-center justify-between bg-white p-3 rounded-lg border shadow-sm';
+                    fileItem.innerHTML = `
+                        <div class="flex items-center gap-3 overflow-hidden">
+                            <div class="w-8 h-8 flex-shrink-0 flex items-center justify-center rounded-full bg-blue-100">
+                                <span class="text-blue-600 font-bold text-xs">${fileType.substring(0,3).toUpperCase()}</span>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="font-medium text-gray-800 truncate">${file.name}</p>
+                                <p class="text-xs text-gray-500">${fileType.toUpperCase()} • ${fileSize} KB</p>
+                            </div>
+                        </div>
+                        <button class="text-red-500 hover:text-red-700 remove-file p-1" data-index="${index}">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                    `;
+                    elements.fileList.appendChild(fileItem);
+                });
+                
+                // Show simple summary instead of full preview to keep it fast
+                elements.previewContent.innerHTML = `
+                    <div class="flex items-center gap-2 text-teal-700 font-semibold">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        พร้อมวิเคราะห์ ${files.length} ไฟล์ (เนื้อหาจะถูกอ่านเมื่อกดปุ่มเริ่มวิเคราะห์)
+                    </div>
+                `;
+
+                // Add event listeners for remove buttons
+                document.querySelectorAll('.remove-file').forEach(button => {
+                    button.addEventListener('click', (e) => {
+                        const index = parseInt(e.currentTarget.dataset.index);
+                        removeFileFromList(index);
+                    });
+                });
+            } else {
+                hideElement(elements.fileList);
+                hideElement(elements.filePreview);
+            }
+        }
+        
+        function removeFileFromList(index) {
+            const dt = new DataTransfer();
+            const files = Array.from(elements.multiFileInput.files);
+            
+            files.splice(index, 1);
+            files.forEach(file => dt.items.add(file));
+            
+            elements.multiFileInput.files = dt.files;
+            updateFileList();
+        }
+
+        // Event Handlers
+        elements.fileDropZone.addEventListener('click', () => elements.multiFileInput.click());
+        
+        elements.multiFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                // For input change, we just update list (browser handles the file list for input)
+                // But if we want to support "adding" via clicking multiple times, we need handleFiles
+                // Standard behavior for input type=file is "replace". 
+                // To support "Add", we would need to capture this and merge.
+                // For simplicity and standard behavior consistency with Drop, we'll just update.
+                // However, the drop zone logic below USES handleFiles to append.
+                updateFileList();
+            }
+        });
+        
+        elements.fileDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            elements.fileDropZone.classList.add('border-blue-500', 'bg-blue-50');
+        });
+        
+        elements.fileDropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            elements.fileDropZone.classList.remove('border-blue-500', 'bg-blue-50');
+        });
+        
+        elements.fileDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            elements.fileDropZone.classList.remove('border-blue-500', 'bg-blue-50');
+            if (e.dataTransfer.files.length > 0) {
+                handleFiles(e.dataTransfer.files); // Use the Append logic
+            }
+        });
+
+        // ======================
+        // MAIN ANALYSIS HANDLER
+        // ======================
+        elements.analyzeBtn.addEventListener('click', async () => {
+            const apiKey = elements.apiKeyInput.value.trim();
+            if (!apiKey || !apiKey.startsWith('AI')) {
+                showMessage('กรุณาป้อน Gemini API Key ที่ถูกต้อง');
+                return;
+            }
+
+            const analysisContext = elements.analysisContext.value.trim();
+            if (!analysisContext) {
+                showMessage('กรุณาระบุบริบทการวิเคราะห์');
+                return;
+            }
+
+            elements.analyzeBtn.disabled = true;
+            elements.resultsContainer.innerHTML = '';
+            showElement(elements.progressSection);
+            showElement(elements.aiStatusContainer);
+            elements.aiLog.innerHTML = '';
+            hideElement(elements.downloadSection);
+            
+            ANALYSIS_START_TIME = Date.now();
+            
+            try {
+                updateProgress(10, 'กำลังอ่านไฟล์ข้อมูล...');
+                
+                let selectedFiles = [];
+                let useMultiFile = false;
+                
+                if (elements.multiFileInput.files.length > 0) {
+                    selectedFiles = Array.from(elements.multiFileInput.files);
+                    useMultiFile = true;
+                    logAIStatus(`พบ ${selectedFiles.length} ไฟล์จากส่วนอัปโหลด`);
+                } else if (elements.excelFileInput.files[0]) {
+                    selectedFiles = [elements.excelFileInput.files[0]];
+                    logAIStatus('ใช้ไฟล์ Excel เดิม');
+                } else {
+                    showMessage('กรุณาเลือกไฟล์ที่ต้องการวิเคราะห์');
+                    elements.analyzeBtn.disabled = false;
+                    return;
+                }
+                
+                // Read files happens HERE now, not on drop
+                EXCEL_DATA = await readMultipleFiles(selectedFiles);
+                const dataText = useMultiFile ? multiFileDataToText(EXCEL_DATA) : excelDataToText(EXCEL_DATA);
+                
+                logAIStatus(`อ่านข้อมูลสำเร็จ: ${Object.keys(EXCEL_DATA).length} ส่วนข้อมูล`);
+                updateProgress(30, 'ประมวลผลข้อมูล...');
+                
+                logAIStatus('เริ่มสร้างรายงานวิเคราะห์...', true);
+                updateProgress(50, 'สร้างรายงานวิเคราะห์...');
+                
+                CURRENT_API_KEY = apiKey;
+                CURRENT_REPORT = await generateIterativeReport(apiKey, dataText, analysisContext);
+                
+                logAIStatus('สร้างรายงานสำเร็จ!');
+                updateProgress(80, 'จัดรูปแบบรายงาน...');
+                
+                displayReport(CURRENT_REPORT, false);
+                updateProgress(100, 'เสร็จสิ้น!');
+                
+                showElement(elements.downloadSection);
+                hideElement(elements.downloadEnhancedBtn);
+                hideElement(elements.copyEnhancedBtn);
+                
+                const totalTime = (Date.now() - ANALYSIS_START_TIME) / 60000;
+                logAIStatus(`✓ กระบวนการวิเคราะห์เสร็จสิ้น (${totalTime.toFixed(2)} นาที)`);
+
+            } catch (error) {
+                console.error('Analysis error:', error);
+                logAIStatus(`✗ ข้อผิดพลาด: ${error.message}`);
+                showMessage(`เกิดข้อผิดพลาด: ${error.message}`);
+            } finally {
+                elements.analyzeBtn.disabled = false;
+            }
+        });
+
+        elements.enhanceReportBtn.addEventListener('click', async () => {
+            if (!CURRENT_REPORT) { showMessage('กรุณาสร้างรายงานก่อน'); return; }
+            elements.enhanceReportBtn.disabled = true;
+            logAIStatus('กำลังปรับปรุงรายงาน...', true);
+            try {
+                ENHANCED_REPORT = await enhanceReport(CURRENT_API_KEY, CURRENT_REPORT);
+                displayReport(ENHANCED_REPORT, true);
+                showElement(elements.downloadEnhancedBtn);
+                showElement(elements.copyEnhancedBtn);
+                logAIStatus('ปรับปรุงสำเร็จ! ✅');
+            } catch (error) {
+                logAIStatus(`✗ ข้อผิดพลาด: ${error.message}`);
+                showMessage(`ปรับปรุงไม่สำเร็จ: ${error.message}`);
+            } finally { elements.enhanceReportBtn.disabled = false; }
+        });
+
+        elements.downloadOriginalBtn.addEventListener('click', () => {
+            if (!CURRENT_REPORT) return showMessage('ไม่มีรายงาน');
+            saveAs(new Blob([CURRENT_REPORT], { type: 'application/msword' }), `Analysis_Report_${new Date().toISOString().slice(0, 10)}.doc`);
+        });
+
+        elements.downloadEnhancedBtn.addEventListener('click', () => {
+            if (!ENHANCED_REPORT) return showMessage('ไม่มีรายงาน');
+            saveAs(new Blob([ENHANCED_REPORT], { type: 'application/msword' }), `Enhanced_Report_${new Date().toISOString().slice(0, 10)}.doc`);
+        });
+
+        elements.copyOriginalBtn.addEventListener('click', () => {
+             if (!CURRENT_REPORT) return showMessage('ไม่มีรายงาน');
+             navigator.clipboard.writeText(CURRENT_REPORT).then(() => {
+                 elements.copyOriginalBtn.textContent = 'คัดลอกแล้ว!';
+                 setTimeout(() => elements.copyOriginalBtn.textContent = 'คัดลอกรายงาน', 2000);
+             });
+        });
+        
+        elements.copyEnhancedBtn.addEventListener('click', () => {
+             if (!ENHANCED_REPORT) return showMessage('ไม่มีรายงาน');
+             navigator.clipboard.writeText(ENHANCED_REPORT).then(() => {
+                 elements.copyEnhancedBtn.textContent = 'คัดลอกแล้ว!';
+                 setTimeout(() => elements.copyEnhancedBtn.textContent = 'คัดลอกฉบับปรับปรุง', 2000);
+             });
+        });
+
+        console.log('Gemini AI Report Analyzer initialized');
+    </script>
+</body>
+</html>
